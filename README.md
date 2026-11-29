@@ -19,6 +19,15 @@ npm run dev
 
 Open the local URL Vite prints. Live Open-Meteo AQI and a 24-hour forecast load for the selected city without an API key. If the network is unavailable, the app uses static preset data.
 
+### Tests
+
+```bash
+npm test
+npm run test:coverage
+```
+
+The coverage run enforces 100% branch, function, line, and statement coverage for the air-quality API, AQI utility, and impact-state reducer.
+
 ### Live Gemini generation
 
 1. Open **Settings** (gear icon)

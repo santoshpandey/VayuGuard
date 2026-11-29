@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type {
   ActionTab,
   CityPreset,
@@ -31,6 +31,7 @@ import { VisionAuditCard } from './components/VisionAuditCard';
 import { CommunityImpactCard } from './components/CommunityImpactCard';
 import { fetchAirQuality } from './services/airQualityApi';
 import type { HourlyAirQuality } from './types';
+import { createInitialImpactState, impactReducer } from './utils/impact';
 
 export default function App() {
   const [city, setCity] = useState<CityPreset>(() => getCityById('noida'));
@@ -48,11 +49,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [coachOpenSignal, setCoachOpenSignal] = useState(0);
 
-  const [completedIds, setCompletedIds] = useState<Set<string>>(new Set());
-  const [exposureReducedPct, setExposureReducedPct] = useState(0);
-  const [emissionsSavedKg, setEmissionsSavedKg] = useState(0);
+  const [impact, dispatchImpact] = useReducer(impactReducer, undefined, createInitialImpactState);
 
-  const impactCredits = useRef<Map<string, { exposure: number; co2: number }>>(new Map());
   const genToken = useRef(0);
   const contextKey = useRef(`${city.id}|${city.aqi}|${city.pm25}|${household.family.join(',')}|${household.homeSetup.join(',')}`);
   const mounted = useRef(false);
@@ -102,10 +100,7 @@ export default function App() {
     async (nextCity: CityPreset, nextHousehold: HouseholdProfile, key: string) => {
       const token = ++genToken.current;
       setLoading(true);
-      setCompletedIds(new Set());
-      setExposureReducedPct(0);
-      setEmissionsSavedKg(0);
-      impactCredits.current = new Map();
+      dispatchImpact({ type: 'reset' });
       setPlan(getFallbackPlan(nextCity.id));
 
       try {
@@ -148,28 +143,6 @@ export default function App() {
     [plan, safeWindow]
   );
 
-  function toggleComplete(id: string, exposurePct: number, co2Kg: number) {
-    setCompletedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-        const credit = impactCredits.current.get(id);
-        if (credit) {
-          setExposureReducedPct((v) => Math.max(0, Math.round(v - credit.exposure)));
-          setEmissionsSavedKg((v) => Math.max(0, Math.round((v - credit.co2) * 10) / 10));
-          impactCredits.current.delete(id);
-        }
-      } else {
-        next.add(id);
-        const cappedExposure = Math.min(exposurePct, 25);
-        impactCredits.current.set(id, { exposure: cappedExposure, co2: co2Kg });
-        setExposureReducedPct((v) => Math.min(92, Math.round(v + cappedExposure)));
-        setEmissionsSavedKg((v) => Math.round((v + co2Kg) * 10) / 10);
-      }
-      return next;
-    });
-  }
-
   return (
     <div className="app-atmosphere min-h-dvh">
       <div className="mx-auto flex max-w-5xl gap-6 px-0 lg:px-6 lg:py-6 justify-center">
@@ -183,9 +156,9 @@ export default function App() {
           />
 
           <ImpactBar
-            exposureReducedPct={exposureReducedPct}
-            emissionsSavedKg={emissionsSavedKg}
-            completedCount={completedIds.size}
+            exposureReducedPct={impact.exposureReducedPct}
+            emissionsSavedKg={impact.emissionsSavedKg}
+            completedCount={impact.completedIds.size}
             totalActions={allActions.length}
             sticky="top"
           />
@@ -234,8 +207,10 @@ export default function App() {
               routines={plan.dailyRoutines}
               hacks={plan.indoorHacks}
               alternatives={plan.sustainableAlternatives}
-              completedIds={completedIds}
-              onToggleComplete={toggleComplete}
+              completedIds={impact.completedIds}
+              onToggleComplete={(id, exposurePct, co2Kg) =>
+                dispatchImpact({ type: 'toggle', id, exposurePct, co2Kg })
+              }
               loading={loading}
             />
 
@@ -243,16 +218,16 @@ export default function App() {
               city={city}
               safeWindow={safeWindow}
               alternatives={plan.sustainableAlternatives}
-              completedIds={completedIds}
+              completedIds={impact.completedIds}
               apiKey={apiKey}
             />
 
             <ChampionCard
               city={city}
-              exposureReducedPct={exposureReducedPct}
-              emissionsSavedKg={emissionsSavedKg}
-              completedCount={completedIds.size}
-              visible={completedIds.size >= 3}
+              exposureReducedPct={impact.exposureReducedPct}
+              emissionsSavedKg={impact.emissionsSavedKg}
+              completedCount={impact.completedIds.size}
+              visible={impact.completedIds.size >= 3}
             />
           </main>
 
@@ -268,9 +243,9 @@ export default function App() {
         <DesktopContext
           city={city}
           household={household}
-          exposureReducedPct={exposureReducedPct}
-          emissionsSavedKg={emissionsSavedKg}
-          completedCount={completedIds.size}
+          exposureReducedPct={impact.exposureReducedPct}
+          emissionsSavedKg={impact.emissionsSavedKg}
+          completedCount={impact.completedIds.size}
           totalActions={allActions.length}
           onOpenHousehold={() => setHouseholdOpen(true)}
           onOpenCoach={() => setCoachOpenSignal((n) => n + 1)}
