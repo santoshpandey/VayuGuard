@@ -98,6 +98,7 @@ export interface ImpactState {
   completedIds: Set<string>;
   exposureReducedPct: number;
   emissionsSavedKg: number;
+  credits: Map<string, { exposure: number; co2: number }>;
 }
 
 export type ActionTab = 'routine' | 'indoor' | 'eco';
